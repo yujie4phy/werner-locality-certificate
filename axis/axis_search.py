@@ -5,8 +5,12 @@ from math import gcd, lcm
 
 
 def _corners(lo, hi):
-    """Return the four signs and the 11 signed unit vectors as (numerator, denominator)."""
-    q, x, y, s, t = zip(map(Fraction, lo), map(Fraction, hi))
+    """Return four signs and the 11 signed directions as rational vectors.
+
+    The pole is fixed. The two endpoints of x2 give p2. The corners of
+    (x3, y3) and (x4, y4) give four directions each for p3 and p4.
+    """
+    x2, x3, y3, x4, y4 = zip(map(Fraction, lo), map(Fraction, hi))
 
     def sign(interval):
         if interval[0] > 0:
@@ -15,12 +19,14 @@ def _corners(lo, hi):
             return -1
         raise ValueError('A cap box cannot contain a direction on the equator')
 
-    signs = [1, -1, sign(y), sign(t)]
+    # Orient each direction toward the pole. The Z components of p3
+    # and p4 have the signs of y3 and y4, respectively.
+    signs = [1, -1, sign(y3), sign(y4)]
     points = [((0, 0, 1), 1)]
-    for a in q:
+    for a in x2:
         i, d = a.numerator, a.denominator
         points.append(((-2*i*d, 0, d*d-i*i), d*d+i*i))
-    for xs, ys, side, e in [(x, y, 1, signs[2]), (s, t, -1, signs[3])]:
+    for xs, ys, side, e in [(x3, y3, 1, signs[2]), (x4, y4, -1, signs[3])]:
         for a, b in product(xs, ys):
             d = lcm(a.denominator, b.denominator)
             i, j = int(a*d), int(b*d)

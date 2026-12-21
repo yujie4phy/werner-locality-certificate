@@ -1,8 +1,9 @@
-"""Optional reconstruction of the north-pole certificate.
+"""Regenerate cap axes and pseudo-POVMs from the partition in Appendix D.
 
-Run python3 generate.py --jobs 6 --output generated.json.gz
-from the extracted directory containing partition.json and verify.py.
-The cap search is exact. The numerical mixtures are checked exactly before output.
+Run python3 generate.py --jobs 6 --output generated.json.gz in axis/.
+The bisections and groups are read from partition.json. For each group,
+seek one K = (2B+P)/3 covering all its boxes. The cap search is exact.
+All numerical solutions pass the exact verifier before the file is written.
 """
 import argparse
 from collections import defaultdict
@@ -29,7 +30,7 @@ except ImportError:
 
 
 def atom(k):
-    """Return Bloch vectors and scalar costs before rotating a decoder."""
+    """Return reference Bloch vectors and scalar weight bounds for one frame."""
     # Codes have exactly the meaning and ordering in verify.py.
     if k in (6, 112):
         # Two-edge cycles with angles 5 pi/6 and 11 pi/12.
@@ -214,13 +215,18 @@ class LP:
 
 
 def points(lo, hi):
-    """The first two directions have one and two distinct corners."""
-    q, x, y, s, t = np.asarray((lo, hi), dtype=float).T
+    """Evaluate p1, p2, p3 and p4 at the relevant endpoints of this box.
+
+    The LP uses four slots per direction. Repeat the pole four times
+    and the two x2 endpoints twice each. The first index in product(x3,x2)
+    only supplies this repetition. The direction p2 depends on x2 alone.
+    """
+    x2, x3, y3, x4, y4 = np.asarray((lo, hi), dtype=float).T
     return np.array([
         [[0,0,1]]*4,
-        [[2*j/(1+j*j),0,(j*j-1)/(1+j*j)] for i,j in product(x,q)],
-        [[2*a/(1+a*a+b*b), 2/(1+a*a+b*b)-1, 2*b/(1+a*a+b*b)] for a,b in product(x,y)],
-        [[2*a/(1+a*a+b*b), 1-2/(1+a*a+b*b), 2*b/(1+a*a+b*b)] for a,b in product(s,t)]
+        [[2*j/(1+j*j),0,(j*j-1)/(1+j*j)] for i,j in product(x3,x2)],
+        [[2*a/(1+a*a+b*b), 2/(1+a*a+b*b)-1, 2*b/(1+a*a+b*b)] for a,b in product(x3,y3)],
+        [[2*a/(1+a*a+b*b), 1-2/(1+a*a+b*b), 2*b/(1+a*a+b*b)] for a,b in product(x4,y4)]
     ])
 
 
@@ -256,7 +262,7 @@ def pack(model, sol, score):
     scale = 10 ** 13
 
     # B and P use units of 1/(4*scale). Midpoint edges use 1/(8*scale).
-    # The verifier uses q/scale for the mixture probability.
+    # The integer q in a frame block gives probability q/scale = 4q/S.
     # Reserve slack for integer rounding and the rational Gram bounds.
     rate = 1 - min(0.1 * score, 2e-05)
 
@@ -299,7 +305,7 @@ def model(n):
 
 
 def reconstruct_tree(tree):
-    """Find cap axes and gather constraints for each group of explicit covers."""
+    """Follow the supplied splits, find cap axes and collect boxes by cover index."""
     groups = defaultdict(list)
 
     def visit(node, lo, hi):

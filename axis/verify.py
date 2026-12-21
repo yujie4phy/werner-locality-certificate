@@ -1,5 +1,8 @@
-"""Exact coverage verifier for the seven cycles. Python 3.9+ standard library.
-Run python3 verify.py [proof.json.gz]. See README.md for the encoding.
+"""Verify the certificate for Lemma 4 (Appendix D) using Python 3.9+.
+
+Run python3 verify.py [proof.json.gz]. The default reads the distributed
+Base64 copy if the gzip file is absent. No solver or partition file is needed.
+We check each decomposition once, then prove coverage on its assigned boxes.
 """
 from base64 import b64decode
 from collections import Counter
@@ -30,8 +33,10 @@ def neg(a):
     return [-x for x in a]
 
 
-# Each entry gives the diagonal of a lower Gram bound times R, followed
-# by the edge-weight bounds times 24. Only type 5 has a cross term.
+# Frames 1 to 7 in Appendix D have codes 6, 112, 2, 3, 5, 7, 1.
+# Codes 4 and 0 merge outcomes of frame 7. Each entry stores the diagonal
+# of a lower Gram bound times R and the model-independent bounds on the
+# outcome weights times 24. Only code 5 has a nonzero cross term.
 R = 10**13
 check((29142135623730 - 3*R//2)**2 <= 2*R**2, 'sqrt(2)')
 check(17320508075688**2 <= 3*R**2 <= 17320508075690**2, 'sqrt(3)')
@@ -53,7 +58,11 @@ shapes = {
 
 
 def atom(k, q, M):
-    """Test q^2 G - M M^T >= 0 on the independent rows of this cycle."""
+    """Check that the stored vectors can arise from a mixture of orientations.
+
+    For a block of probability 4q/S, test that q^2 G - M M^T is positive
+    semidefinite on the independent reference rows. Here q is an integer.
+    """
     g, weights = shapes[k]
     d = len(g)
     check(len(M) == d and q >= 0 and all(len(x) == 3 for x in M), 'block')
@@ -88,7 +97,11 @@ def atom(k, q, M):
 
 
 def flows(n, vectors, goals=None):
-    """Return the vector sum and an upper bound on the cost at each label."""
+    """Reconstruct the projective simulation of P or P'.
+
+    A pair (i, j) contributes opposite Bloch vectors and the same scalar
+    weight to both outcomes. Round each norm up when checking the weights.
+    """
     out = [[0]*3 for _ in range(n)]
     cost = [0]*n
     it = iter(vectors)
@@ -112,7 +125,11 @@ def flows(n, vectors, goals=None):
 
 
 def rows(node):
-    """Check B, P and (B+P)/2. Return 3S times the rows of X."""
+    """Check B, P and P' = (B+P)/2. Return 3S times the rows of K = (2B+P)/3.
+
+    The scalar weights b, p and Bloch vectors U, V use units of 1/S.
+    The pair vectors in E realize P. Those in F realize P' in units of 1/(2S).
+    """
     b, p, atoms, E, F = node
     n, S = len(b), sum(b)
     check(n in (3, 4) and len(p) == n and S > 0 and sum(p) == S, 'normalization')
@@ -126,7 +143,9 @@ def rows(node):
         for i, r, z in zip(labels, weights, Z):
             uses[i] += q*r
             U[i] = add(U[i], z)
-    # Probability 4q/S for a block, times the upper weight r/24.
+    # A block of probability 4q/S contributes at most (4q/S)(r/24)
+    # to this outcome for any symmetric model. The unused probability
+    # and the extra outcome can then supply the remaining scalar weights.
     check(4*budget <= S and all(uses[i] <= 6*b[i] for i in range(n)), 'B')
     V, cost = flows(n, E)
     check(all(c <= p[i] for i, c in enumerate(cost)), 'P')
@@ -135,8 +154,8 @@ def rows(node):
     return [[2*b[i]+p[i], *add(add(U[i], U[i]), V[i])] for i in range(n)]
 
 
-
 def root():
+    """Initial box in tree order (x2, x3, y3, x4, y4), with split indices 0 to 4."""
     return [Q(0), Q(-1), Q(-1), Q(-1), Q(-1)], [Q(3, 4), Q(1), Q(1), Q(1), Q(1)]
 
 
@@ -148,47 +167,49 @@ def sq(lo, hi):
 def geometric(lo, hi):
     """Prove that a type (i) leaf contains no admissible tetrahedron.
 
-    Lower endpoints are q,x,y,s,t. Upper endpoints are h,X,Y,S,T.
+    The suffix _hi denotes the upper endpoint of a coordinate interval.
     Any failed exclusion is inconclusive, so an unclassified leaf is rejected.
     """
-    q, x, y, s, t = lo
-    h, X, Y, S, T = hi
-    # The first three pairwise products are ordered, with the least <= -1/3.
-    if 2*q*q > 1 or Y < min(q*x, h*x):
+    x2, x3, y3, x4, y4 = lo
+    x2_hi, x3_hi, y3_hi, x4_hi, y4_hi = hi
+    # The labels satisfy p1.p2 <= p2.p3 <= p1.p3 and p1.p2 <= -1/3.
+    # In these coordinates p2.p3 <= p1.p3 requires y3 >= x2*x3.
+    if 2*x2*x2 > 1 or y3_hi < min(x2*x3, x2_hi*x3):
         return 'order'
-    xx, XX = sq(x, X)
-    yy, YY = sq(y, Y)
-    ss, SS = sq(s, S)
-    tt, TT = sq(t, T)
-    v, V = xx+yy, min(1, XX+YY)
-    w, W = ss+tt, min(1, SS+TT)
-    # Both disk radii squared are < 1, and w3 >= w4 requires v >= w.
-    if v >= 1 or w >= 1 or w > V:
+    x3_sq_min, x3_sq_max = sq(x3, x3_hi)
+    y3_sq_min, y3_sq_max = sq(y3, y3_hi)
+    x4_sq_min, x4_sq_max = sq(x4, x4_hi)
+    y4_sq_min, y4_sq_max = sq(y4, y4_hi)
+    r3_min, r3_max = x3_sq_min+y3_sq_min, min(1, x3_sq_max+y3_sq_max)
+    r4_min, r4_max = x4_sq_min+y4_sq_min, min(1, x4_sq_max+y4_sq_max)
+    # r3 and r4 here are squared radii. The Y component of the balance
+    # equation and w3 >= w4 require x3^2 + y3^2 >= x4^2 + y4^2.
+    if r3_min >= 1 or r4_min >= 1 or r4_min > r3_max:
         return 'disk'
-    # p2.p3 >= p1.p2. For negative x the expression decreases in q
-    # and is convex in x. The unit disk gives an additional upper bound.
-    if X < 0:
-        if max(4*q*j + (1-q*q)*((1-y)**2+j*j) for j in (x, X)) < 0:
+    # For x3 < 0 the numerator of p2.p3 - p1.p2 decreases in x2 and y3
+    # and is convex in x3. The unit disk gives a second upper bound.
+    if x3_hi < 0:
+        if max(4*x2*j + (1-x2*x2)*((1-y3)**2+j*j) for j in (x3, x3_hi)) < 0:
             return 'order'
-        if 4*q*X + (1-q*q)*(1+V-2*y) < 0:
+        if 4*x2*x3_hi + (1-x2*x2)*(1+r3_max-2*y3) < 0:
             return 'order'
     # p2.p3 must be strictly negative.
-    if 2*min(q*x, h*x) >= max((1-q*q)*Y, (1-h*h)*Y):
+    if 2*min(x2*x3, x2_hi*x3) >= max((1-x2*x2)*y3_hi, (1-x2_hi*x2_hi)*y3_hi):
         return 'order'
-    # The x components cannot all be nonnegative since p2 has positive x.
-    if x >= 0 and s >= 0:
+    # The X components cannot all be nonnegative since p2 has positive X.
+    if x3 >= 0 and x4 >= 0:
         return 'weights'
-    # R=(1-x^2-y^2)/(1-s^2-t^2) belongs to (0,1].
-    low = (1-V)/(1-w)
-    high = min(1, (1-v)/(1-W)) if W < 1 else 1
-    # d,e are lower bounds on the coefficients of d + R e <= 0.
+    # Bound the ratio (1-x3^2-y3^2)/(1-x4^2-y4^2) in (0,1].
+    low = (1-r3_max)/(1-r4_min)
+    high = min(1, (1-r3_min)/(1-r4_max)) if r4_max < 1 else 1
+    # d and e bound the coefficients of d + ratio*e <= 0 from below.
     # The first row comes from w2 >= w4, the second from w1 >= w4.
-    # In the first e the quadratic is concave if s<0, increasing otherwise.
+    # In the first e the quadratic in x2 is concave if x4 < 0, increasing otherwise.
     constraints = [
-        (min((1+q*q)*x, (1+h*h)*x),
-         min((1+q*q)*s + q*(1+w), (1+h*h)*s + h*(1+w))),
-        (min((1-q*q)*x, (1-h*h)*x) + min(2*q*y, 2*h*y),
-         min((1-q*q)*s, (1-h*h)*s) + q*(ss+(1+t)**2))
+        (min((1+x2*x2)*x3, (1+x2_hi*x2_hi)*x3),
+         min((1+x2*x2)*x4 + x2*(1+r4_min), (1+x2_hi*x2_hi)*x4 + x2_hi*(1+r4_min))),
+        (min((1-x2*x2)*x3, (1-x2_hi*x2_hi)*x3) + min(2*x2*y3, 2*x2_hi*y3),
+         min((1-x2*x2)*x4, (1-x2_hi*x2_hi)*x4) + x2*(x4_sq_min+(1+y4)**2))
     ]
     for d, e in constraints:
         if e > 0:
@@ -222,26 +243,33 @@ def caps(axis, signs, lo, hi):
     for a in (signs[1]*axis[2], -signs[2]*axis[1], signs[3]*axis[1]):
         check(a <= 0 or 25*a*a <= 24*norm2, 'cap concavity')
 
-    q, x, y, s, t = zip(lo, hi)
+    x2, x3, y3, x4, y4 = zip(lo, hi)
     test(0, (0, 0, 1))
-    for u in q:
+    for u in x2:
         test(1, (2*u/(1+u*u), 0, (u*u-1)/(1+u*u)))
-    for i, orientation, xs, ys in ((2, 1, x, y), (3, -1, s, t)):
+    for i, orientation, xs, ys in ((2, 1, x3, y3), (3, -1, x4, y4)):
         for a, b in product(xs, ys):
             r = a*a+b*b
             test(i, (2*a/(1+r), orientation*(1-r)/(1+r), 2*b/(1+r)))
 
 
 def support(rows, lo, hi):
-    """Check one point, two endpoints and two sets of four corners."""
-    q, x, y, s, t = lo
-    h, X, Y, S, T = hi
+    """Prove p_i.z_i >= mu_i for the same K throughout a type (iii) box.
+
+    Each row depends only on its own direction. After clearing positive
+    denominators, check concavity before using the endpoints or corners.
+    A three-row K has an implicit zero fourth effect.
+    """
+    x2, x3, y3, x4, y4 = lo
+    x2_hi, x3_hi, y3_hi, x4_hi, y4_hi = hi
     m, a, b, c = rows[0]
     check(c >= m, 'pole')
     m, a, b, c = rows[1]
     check(c <= m, 'concavity at second vertex')
-    check(min(2*a*r + c*(r*r-1) - m*(1+r*r) for r in (q, h)) >= 0, 'second vertex')
-    for row, sign, xs, ys in zip(rows[2:], (1, -1), ((x, X), (s, S)), ((y, Y), (t, T))):
+    check(min(2*a*r + c*(r*r-1) - m*(1+r*r) for r in (x2, x2_hi)) >= 0, 'second vertex')
+    for row, sign, xs, ys in zip(rows[2:], (1, -1),
+                                 ((x3, x3_hi), (x4, x4_hi)),
+                                 ((y3, y3_hi), (y4, y4_hi))):
         m, a, b, c = row
         b *= sign
         check(b + m >= 0, 'disk concavity')
@@ -258,6 +286,7 @@ def inspect_types(node):
 
 
 def verify(data):
+    """Check all decompositions and visit both halves of every bisection."""
     covers = []
     for item in data['covers']:
         inspect_types(item)
