@@ -12,11 +12,11 @@ The verifier checks each of the 2,645 decompositions once. It then reconstructs 
 Verified 10455 leaves
 Excluded: 5044 (order, disk, weights) (1225, 919, 2900)
 Caps: 563
-Covered: 4848 (3 and 4 labels) (976, 3872)
-Stored covers: 2645 (3 and 4 labels) (251, 2394)
+Covered: 4848 (3 and 4 labels) (975, 3873)
+Stored covers: 2645 (3 and 4 labels) (250, 2395)
 ```
 
-By default the verifier reads `proof.json.gz` if present. Otherwise it decodes [proof.json.gz.b64](proof.json.gz.b64) in memory and checks the compressed bytes against SHA-256 `55cda1b2ba50bd13882c91d6b78d6fb688e23b2a0504c7d86774b5a01a884976`. The certificate contains both the bisection tree (`tree`) and the decompositions (`covers`). Verification requires neither the generator nor `partition.json`.
+By default the verifier reads `proof.json.gz` if present. Otherwise it decodes [proof.json.gz.b64](proof.json.gz.b64) in memory and checks the compressed bytes against SHA-256 `6ff63b2432c434dc73c4f56a78f250c258c4c4242d212b1d3c571da0e14c373a`. The certificate contains both the bisection tree (`tree`) and the decompositions (`covers`). Verification requires neither the generator nor `partition.json`.
 
 ## Five parameters and the boxes
 
@@ -52,51 +52,48 @@ The $Y$ component of $\sum_i w_i\hat p_i=0$ and $w_3\geq w_4$ imply $0<R=(1-x_3^
 
 ## How the verifier checks each pseudo-POVM
 
-Each entry `[b, p, atoms, E, F]` in `covers` encodes $\mathsf K=(2\mathsf B+\mathsf P)/3$. The integer lists `b` and `p` have the same sum $S$. Dividing them by $S$ gives the weights of $\mathsf B$ and $\mathsf P$. The arrays `U` and `V` store the corresponding Bloch vectors in units of $1/S$. The function `rows()` checks the following three constructions and returns $3S$ times the rows of $\mathsf K$.
+Each entry `[b, p, blocks, E, F]` in `covers` encodes $\mathsf K=(2\mathsf B+\mathsf P)/3$. The integer lists `b` and `p` have the same sum $S$. Dividing them by $S$ gives the weights of $\mathsf B$ and $\mathsf P$. The array `U` approximates the Bloch vectors of $\mathsf B$ in units of $1/(4DS)$, where $D=10^{40}$ is the integer scale in the code. The array `V` gives the exact Bloch vectors of $\mathsf P$ in units of $1/S$. The function `rows()` checks the following three constructions and returns $S$ and the rows of $\mathsf K$ scaled by $12DS$, with exact weights and bounded errors in the Bloch vectors.
 
 | Data | Construction | Check |
 | --- | --- | --- |
-| `atoms` | $\mathsf B$ | Mixture of the seven encoding frames, valid for every symmetric $\mathcal L_v$ |
+| `blocks` | $\mathsf B$ | Mixture of rotated copies of the seven encoding frames, valid for every symmetric $\mathcal L_v$ |
 | `E` | $\mathsf P$ | Mixture of projective measurements and deterministic outputs |
 | `F` | $\mathsf P'=(\mathsf B+\mathsf P)/2$ | Projective simulation of the exact midpoint |
 
-### The seven frames and their orientations
+### The seven frames and their rotations
 
-Each block `[k, labels, q, M]` specifies a frame code, an assignment of its outcomes, an integer $q$ giving the probability $4q/S$, and a matrix $M$ encoding its weighted Bloch vectors. Here $q$ denotes a mixture weight in integer units. All geometric coordinates use the indexed names above. The table lists the reference vectors before averaging over orientations. The angles in the third column are between successive directions, including the last and first.
+Each block `[f, labels, q, quaternion]` describes one rotated copy of a frame:
 
-| Frame in Appendix D | Code `k` | Angles in degrees or construction | Four times the reference Bloch vectors | Squared lengths of $u,v,w$ as applicable |
-| --- | --- | --- | --- | --- |
-| 1 | 6 | 150, 150 | $2u,-2u$ | $\cos^2(\pi/12)$ |
-| 2 | 112 | 165, 165 | $2u,-2u$ | $\cos^2(\pi/24)$ |
-| 3 | 2 | 120, 120, 120 | $2u,-u+v,-u-v$ | $3/4,9/4$ |
-| 4 | 3 | 90, 135, 135 | $2u,-u+v,-u-v$ | $1/2,3/2+\sqrt{2}$ |
-| 5 | 5 | 90, 120, 150 | $u,v,-u-v$ | $2,3$ |
-| 6 | 7 | 60, 150, 150 | $2u,-u+v,-u-v$ | $1/4,7/4+\sqrt{3}$ |
-| 7 | 1 | Orthonormal triple | $u+v,u-v,-u+w,-u-w$ | $1,1,1$ |
-| 7 | 4 | First pair merged | $2u,-u+v,-u-v$ | $1,1$ |
-| 7 | 0 | Both pairs merged | $2u,-2u$ | $1$ |
+- `f` is the number of the frame in Table III.
+- `labels` gives the outcome of $\mathsf B$ assigned to each outcome of the frame. Two outcomes of a frame may have the same label.
+- `q` gives the probability $p_j=q/S$ of this copy.
+- `quaternion` gives the rotation. An integer quaternion $(a,b,c,d)$ defines a rotation matrix whose entries are integers divided by $a^2+b^2+c^2+d^2$, so all entries are rational. A fifth entry $-1$ multiplies the matrix by $-1$, which gives the improper orthogonal transformations.
 
-The independent vectors are mutually orthogonal except for code 5, where $u\cdot v=(\sqrt{3}-3)/2$. For frames 1–6 the Gram entries follow from the chord lengths $2\sin(\theta/2)$ and the vanishing sum of the chords.
+The dictionary `frames` is Table III. For frames 1–6 it is computed from the directions $\phi_k$. The reference Bloch vectors are $(\hat d_k-\hat d_{k+1})/4$, and the weight bounds are stored times 24. Frame 7 is the orthonormal frame with the decoding map of the main text.
 
-For each block, `atom()` checks $MM^T\preceq q^2 G$, where $G$ is the Gram matrix of the independent reference vectors. By the singular value decomposition argument in Appendix D, this ensures that the block can be realized by mixing orthogonal transformations of its frame. Each block can use its own mixture. The verifier reconstructs its outcome vectors from the rows of $M$ using the linear combinations in the table and sums the contributions at each label.
+The certificate specifies exact orthogonal transformations and the exact directions in the table. The verifier approximates each sine and cosine to within $2/D$ by bounding $\sqrt{2},\sqrt{3},\sqrt{6}$ with integer square roots. These approximations need not be one-sided. The verifier instead strengthens the affected inequalities as follows.
 
-The verifier uses a rational lower bound on $G$ in the positive semidefinite order and checks every principal minor on at most three rows. For code 5 the two diagonal entries are reduced by $2/10^{13}$ and the off-diagonal error is at most $1/10^{13}$. Diagonal dominance guarantees a lower bound. The other bounds follow by integer squaring and the half-angle identity.
+- In units of $1/D$, the Euclidean error of a planar chord is less than $4\sqrt{2}$. Rotation preserves this error and rounding down three components adds less than $\sqrt{3}$. Since a planar frame has at most three outcomes besides $\varnothing$, even merging all of them gives an error below $3(4\sqrt{2}+\sqrt{3})<25$ before multiplying by $q$. Frame 7 contributes at most $4\sqrt{3}$ from rounding alone. Summing with $\sum_j q_j\le S$ bounds the error in each row of `U` by $25S$.
+- At scale $8DS$, each reconstructed midpoint pair vector has error below $25S$. At most three such pairs touch one label. By the triangle inequality the sum of norms can increase by less than $75S$ relative to the computed vectors. The code rounds each computed norm upward.
+- At scale $12DS$, each Bloch vector of $\mathsf K$ has error below $50S$. The numerator of a unit direction has norm equal to its positive denominator, at most 3 on the initial box. Thus each contact test after clearing denominators has error below $150S$, and each concavity coefficient has error below $50S$.
+
+The verifier reserves $1000S$ in each of these scaled midpoint, contact and concavity tests. The exact vectors of each frame sum to zero even when the rounded vectors do not. Weight tests for $\mathsf B$ and $\mathsf P$ allow equality.
 
 ### Why the same decomposition works for every symmetric model
 
 The Bloch vectors of $\mathsf B$ are fixed by the blocks. Before Alice reassigns $\varnothing$, the weight at each label can depend on $\mathcal L_v$. For every label $i$, the verifier checks that the sum of the contributions bounded as in Appendix D is at most the prescribed weight $b_i/S$.
 
-An entry $r$ in the weight list of `shapes` gives the bound $r/24$ for one use of that frame. Multiplying by the block probability gives $qr/(6S)$. Summing over all contributions to label $i$ gives the check `uses[i] <= 6*b[i]`. The check `4*budget <= S` ensures that the block probabilities sum to at most one. Alice outputs $\varnothing$ with any unused probability. Since $\varnothing$ has zero Bloch vector, she can distribute its total probability among the labels in proportion to their missing weights. If all weights already agree, $\varnothing$ never occurs. Only the reassignment probabilities need to depend on the model.
+An entry $r$ in the weight list of `frames` gives the bound $r/24$ for one outcome of that frame. Multiplying by the block probability gives $qr/(24S)$. Summing over all contributions to label $i$ gives the check `uses[i] <= 24*b[i]`. The check `budget <= S` ensures that the block probabilities sum to at most one. Alice outputs $\varnothing$ with any unused probability. Since $\varnothing$ has zero Bloch vector, she can distribute its total probability among the labels in proportion to their missing weights. If all weights already agree, $\varnothing$ never occurs. Only the reassignment probabilities need to depend on the model.
 
 ### The two projective simulations
 
-A nonzero pair vector $v$ specifies a projective measurement along $v$ with probability $2\lVert v\rVert$ in physical units. The $+1$ and $-1$ outcomes go to the smaller and larger labels, respectively. The function `flows()` adds the vector at the first label and subtracts it at the second. It rounds the norm upward to bound the weight used at each label. Deterministic outputs supply any remaining weight.
+A nonzero pair vector $v$ specifies a projective measurement along $v$ with probability $2\lVert v\rVert$ in physical units. The $+1$ and $-1$ outcomes go to the smaller and larger labels, respectively. The verifier rounds the norm upward to bound the weight used at each label. Deterministic outputs supply any remaining weight.
 
-For $\mathsf P$, `E` gives all pairs in lexicographic order, in units of $1/S$. Their signed vector sums give `V`, and the weights used must fit within `p`. For $\mathsf P'$, `F` uses units of $1/(2S)$ and omits pairs involving the last label. The verifier reconstructs those vectors by subtraction, checks all sums against `U+V` and bounds the weights by `b+p`.
+For $\mathsf P$, `E` gives all pairs in lexicographic order, in units of $1/S$. Their signed vector sums give `V`, and the weights used must fit within `p`. For $\mathsf P'$, `F` uses units of $1/(2S)$ and omits pairs involving the last label. The exact missing pair vector for each earlier label is the target Bloch vector of $\mathsf P'$ minus the contributions of that label's stored pairs. The last label balances automatically since the exact target vectors sum to zero. The verifier checks the resulting norm sums against `b+p` using the error allowance above.
 
 ## Regenerating the certificate from the stored partition
 
-Run the following commands from this directory. The generator needs NumPy and HiGHS. The tested configuration used Python 3.12, NumPy 2.3.5 and the HiGHS interface bundled with SciPy 1.17.0. The separate `highspy` package is also supported.
+Run the following commands from this directory. The generator needs NumPy and HiGHS. The tested configuration used Python 3.13, NumPy 2.5.3 and `highspy` 1.16.1. The HiGHS interface bundled with SciPy is also supported.
 
 ```sh
 python3 generate.py --jobs 6 --output generated.json.gz
@@ -106,6 +103,6 @@ python3 verify.py generated.json.gz
 [generate.py](generate.py) starts from [partition.json](partition.json), which supplies the bisections, the box types and the groups sharing a pseudo-POVM. It contains no cap axes, decompositions or linear program coefficients.
 
 - For each `"cap"` leaf, [axis_search.py](axis_search.py) tries the pole, bisectors of pairs of signed corners and normals to planes through triples using integer arithmetic.
-- For each group of integer leaves, the generator seeks one decomposition satisfying all corner constraints in the group. It tries four active labels, then three if needed. A floating-point linear program adds orientations using singular value decomposition and can retry with dual simplex. The generator rounds each candidate to integers, checks it exactly on the group and runs the full verifier before writing the certificate. Different solvers can produce different valid decompositions.
+- For each group of integer leaves, the generator seeks one decomposition satisfying all corner constraints in the group. It tries four active labels, then three if needed. A floating-point linear program adds orientations using singular value decomposition and can retry with dual simplex. Before rounding, the generator mixes in a small probability of uniform output. It rounds the weights and pair vectors to a common integer scale and represents each orthogonal transformation by an integer quaternion and an optional sign. It tries 3 through 15 digits in order and keeps the first candidate that passes the exact checks for the group. It runs the full verifier before writing the certificate. Different solvers can produce different valid decompositions. The three- and four-label counts and the checksum above refer to the distributed file.
 
 The repository supplies the resulting partition and grouping. It omits the exploratory search that selected them. That search used adaptive bisection, merged siblings whose parent could be certified, tested shared solutions on multiple boxes and grouped boxes by a greedy covering procedure. Allowing the axis to vary between boxes added 366 cap boxes to the 197 covered with the pole. The verifier checks the resulting partition directly, independently of how it was found.

@@ -33,125 +33,120 @@ def neg(a):
     return [-x for x in a]
 
 
-# Frames 1 to 7 in Appendix D have codes 6, 112, 2, 3, 5, 7, 1.
-# Codes 4 and 0 merge outcomes of frame 7. Each entry stores the diagonal
-# of a lower Gram bound times R and the model-independent bounds on the
-# outcome weights times 24. Only code 5 has a nonzero cross term.
-R = 10**13
-check((29142135623730 - 3*R//2)**2 <= 2*R**2, 'sqrt(2)')
-check(17320508075688**2 <= 3*R**2 <= 17320508075690**2, 'sqrt(3)')
-check(4*9330127018922 <= 2*R + 17320508075688, 'cos^2(pi/12)')
-check(34820508075688 <= 7*R//4 + 17320508075688, '7/4 + sqrt(3)')
-cp = isqrt((R + 8660254037844)*R//2)  # lower bound for R cos(pi/12)
-check(2*9829629131444 <= R + cp, 'cos^2(pi/24)')
-shapes = {
-    0:   ([R],                     [12, 12]),      # two mergers of type 1
-    1:   ([R, R, R],               [6, 6, 6, 6]),  # orthonormal frame
-    2:   ([7500000000000, 22500000000000],   [8, 8, 8]),     # 120, 120, 120
-    3:   ([5000000000000, 29142135623730],   [6, 9, 9]),     #  90, 135, 135
-    4:   ([R, R],                  [12, 6, 6]),    # one merger of type 1
-    5:   ([19999999999998, 29999999999998],  [6, 8, 10]),    #  90, 120, 150
-    6:   ([9330127018922],              [10, 10]),      # 150, 150
-    7:   ([2500000000000, 34820508075688],   [8, 10, 10]),   #  60, 150, 150
-    112: ([9829629131444],              [11, 11])       # 165, 165
-}
+# The rotations are rational, so the only irrational numbers in B are the
+# cosines and sines of the directions phi_k in Table III. We store them in
+# units of 1/D, with an error of less than 2 units.
+D = 10**40
+r2, r3, r6 = (isqrt(n*D*D) for n in (2, 3, 6))
+cosine = {0: D, 60: D//2, 90: 0, 120: -D//2, 150: -r3//2, 165: -(r6+r2)//4,
+          210: -r3//2, 225: -r2//2, 240: -D//2}
+sine = {0: 0, 60: r3//2, 90: D, 120: r3//2, 150: D//2, 165: (r6-r2)//4,
+        210: -D//2, 225: -r2//2, 240: -r3//2}
+# Frames 1 to 6: directions phi_k in degrees, and weight bounds times 24.
+planar = {1: ((0, 150), (10, 10)),
+          2: ((0, 165), (11, 11)),
+          3: ((0, 120, 240), (8, 8, 8)),
+          4: ((0, 90, 225), (6, 9, 9)),
+          5: ((0, 90, 210), (6, 8, 10)),
+          6: ((0, 60, 210), (8, 10, 10))}
+# For every frame: four times the reference Bloch vectors, in units of 1/D, and
+# the weight bounds times 24. These vectors are d_k - d_{k+1} for frames 1 to 6.
+# Frame 7 is the orthonormal frame with the decoding map of the main text.
+frames = {7: ([[D, D, 0], [D, -D, 0], [-D, 0, D], [-D, 0, -D]], (6, 6, 6, 6))}
+for f, (phi, bounds) in planar.items():
+    d = [[cosine[t], sine[t], 0] for t in phi]
+    frames[f] = ([add(u, neg(v)) for u, v in zip(d, d[1:]+d[:1])], bounds)
+# At scale D, an approximated planar chord has Euclidean error < 4 sqrt(2).
+# The exact orthogonal transformation preserves this bound. Flooring its
+# three coordinates adds < sqrt(3). There are at most three planar outcomes
+# per copy. Frame 7 has four exact reference vectors, so only flooring applies.
+# Even if outcomes merge, sum(q) <= S gives error < 25S in each row of U.
+# At scale 8DS, at most three reconstructed midpoint edges can affect a
+# label, giving error < 75S in its cost before rounding norms upward.
+# At scale 12DS the error in a Bloch vector of K is < 50S. The direction
+# numerators have norm equal to their denominator, at most 3 on the root
+# box. The cleared contact errors are < 150S and coefficient errors < 50S.
+MARGIN = 1000
 
 
-def atom(k, q, M):
-    """Check that the stored vectors can arise from a mixture of orientations.
+def rotation(q):
+    """Return N and N times the rational rotation matrix of an integer quaternion.
 
-    For a block of probability 4q/S, test that q^2 G - M M^T is positive
-    semidefinite on the independent reference rows. Here q is an integer.
+    Here N is the squared norm of the quaternion. A fifth entry -1 multiplies
+    the matrix by -1, which gives the improper orthogonal transformations.
     """
-    g, weights = shapes[k]
-    d = len(g)
-    check(len(M) == d and q >= 0 and all(len(x) == 3 for x in M), 'block')
-    H = [[(q*q*g[i] if i == j else 0) - R*dot(x, y)
-          for j, y in enumerate(M)] for i, x in enumerate(M)]
-    if k == 5:
-        # True off-diagonal is (sqrt(3)-3)/2. Its error is at most
-        # 1/R, while each diagonal was decreased by 2/R.
-        H[0][1] -= 6339745962156*q*q
-        H[1][0] = H[0][1]
-    check(all(H[i][i] >= 0 for i in range(d)), 'length')
-    for i, j in combinations(range(d), 2):
-        check(H[i][i]*H[j][j] >= H[i][j]**2, 'two-row minor')
-    if d == 3:
-        (x, a, b), (_, y, c), (_, _, z) = H
-        check(x*y*z + 2*a*b*c >= x*c*c + y*b*b + z*a*a, 'determinant')
-
-    # Restore the dependent rows. Each row of Z is in units of 1/S.
-    u = M[0]
-    if d == 3:
-        v, w = M[1:]
-        Z = [add(u, v), add(u, neg(v)), add(neg(u), w), neg(add(u, w))]
-    elif k == 5:
-        v = M[1]
-        Z = [u, v, neg(add(u, v))]
-    elif d == 2:
-        v = M[1]
-        Z = [add(u, u), add(neg(u), v), neg(add(u, v))]
-    else:
-        Z = [add(u, u), neg(add(u, u))]
-    return weights, Z
+    check(len(q) == 4 or q[4:] == [-1], 'quaternion')
+    a, b, c, d = q[:4]
+    n = a*a+b*b+c*c+d*d
+    check(n > 0, 'quaternion')
+    M = [[a*a+b*b-c*c-d*d, 2*(b*c-a*d), 2*(b*d+a*c)],
+         [2*(b*c+a*d), a*a-b*b+c*c-d*d, 2*(c*d-a*b)],
+         [2*(b*d-a*c), 2*(c*d+a*b), a*a-b*b-c*c+d*d]]
+    return n, [neg(r) for r in M] if len(q) == 5 else M
 
 
-def flows(n, vectors, goals=None):
-    """Reconstruct the projective simulation of P or P'.
-
-    A pair (i, j) contributes opposite Bloch vectors and the same scalar
-    weight to both outcomes. Round each norm up when checking the weights.
-    """
-    out = [[0]*3 for _ in range(n)]
-    cost = [0]*n
-    it = iter(vectors)
-    for i, j in combinations(range(n), 2):
-        # For the midpoint, determine the last incident edge exactly.
-        if goals is not None and j == n-1:
-            v = add(goals[i], neg(out[i]))
-        else:
-            v = next(it)
-        check(len(v) == 3, 'edge dimension')
-        out[i] = add(out[i], v)
-        out[j] = add(out[j], neg(v))
-        square = dot(v, v)
-        length = isqrt(square)
-        if length*length < square:
-            length += 1
-        cost[i] += length
-        cost[j] += length
-    check(next(it, None) is None and (goals is None or out == goals), 'edges')
-    return out, cost
+def norm(v):
+    """Round the norm of an integer vector up."""
+    square = dot(v, v)
+    r = isqrt(square)
+    return r + (r*r < square)
 
 
 def rows(node):
-    """Check B, P and P' = (B+P)/2. Return 3S times the rows of K = (2B+P)/3.
+    """Check B, P and P' = (B+P)/2. Return S and approximations to 12DS times the rows of K.
 
-    The scalar weights b, p and Bloch vectors U, V use units of 1/S.
-    The pair vectors in E realize P. Those in F realize P' in units of 1/(2S).
+    Each block [f, labels, q, quaternion] of B rotates frame f, uses it with
+    probability q/S and assigns its outcomes to the given labels. The weights
+    b, p and the pair vectors E of P use units of 1/S. The pair vectors F of P'
+    use units of 1/(2S). The Bloch vectors U of B use units of 1/(4DS).
     """
-    b, p, atoms, E, F = node
+    b, p, blocks, E, F = node
     n, S = len(b), sum(b)
     check(n in (3, 4) and len(p) == n and S > 0 and sum(p) == S, 'normalization')
     uses = [0]*n
     U = [[0]*3 for _ in range(n)]
     budget = 0
-    for k, labels, q, M in atoms:
-        weights, Z = atom(k, q, M)
+    for f, labels, q, quaternion in blocks:
+        Z, bounds = frames[f]
+        N, M = rotation(quaternion)
         budget += q
-        check(len(labels) == len(weights) and all(0 <= j < n for j in labels), 'labels')
-        for i, r, z in zip(labels, weights, Z):
+        check(q >= 0 and len(labels) == len(Z) and all(0 <= j < n for j in labels), 'block')
+        for i, r, z in zip(labels, bounds, Z):
             uses[i] += q*r
-            U[i] = add(U[i], z)
-    # A block of probability 4q/S contributes at most (4q/S)(r/24)
-    # to this outcome for any symmetric model. The unused probability
-    # and the extra outcome can then supply the remaining scalar weights.
-    check(4*budget <= S and all(uses[i] <= 6*b[i] for i in range(n)), 'B')
-    V, cost = flows(n, E)
-    check(all(c <= p[i] for i, c in enumerate(cost)), 'P')
-    _, cost = flows(n, F, [add(u, v) for u, v in zip(U, V)])
-    check(all(c <= p[i]+b[i] for i, c in enumerate(cost)), 'midpoint')
-    return [[2*b[i]+p[i], *add(add(U[i], U[i]), V[i])] for i in range(n)]
+            U[i] = add(U[i], [q*(dot(row, z)//N) for row in M])
+    # The unused probability and the extra outcome can supply the remaining
+    # weights of B in every symmetric model if these bounds hold.
+    check(budget <= S and all(uses[i] <= 24*b[i] for i in range(n)), 'B')
+
+    # A pair (i, j) of P or P' contributes opposite Bloch vectors and the same
+    # weight to both outcomes. For P', the pair (i, n-1) is fixed by the Bloch
+    # vector of outcome i. Outcome n-1 then balances, since the Bloch vectors
+    # of all outcomes sum to zero in every frame and in P. This identity
+    # holds for the exact vectors. The floored U need not sum to zero.
+    pairs = list(combinations(range(n), 2))
+    check(len(E) == len(pairs) and len(F) == len(pairs)-n+1, 'pairs')
+    V = [[0]*3 for _ in range(n)]
+    cost = [0]*n
+    for (i, j), v in zip(pairs, E):
+        check(len(v) == 3, 'dimension')
+        V[i], V[j] = add(V[i], v), add(V[j], neg(v))
+        cost[i] += norm(v)
+        cost[j] += norm(v)
+    check(all(c <= w for c, w in zip(cost, p)), 'P')
+    rest = [add(u, [4*D*x for x in v]) for u, v in zip(U, V)]  # twice P'
+    cost = [0]*n
+    free = iter(F)
+    for i, j in pairs:
+        if j < n-1:
+            v = [4*D*x for x in next(free)]
+            rest[i], rest[j] = add(rest[i], neg(v)), add(rest[j], v)
+        else:
+            v = rest[i]
+        check(len(v) == 3, 'dimension')
+        cost[i] += norm(v)
+        cost[j] += norm(v)
+    check(all(c + MARGIN*S <= 4*D*(x+y) for c, x, y in zip(cost, b, p)), 'midpoint')
+    return S, [[4*D*(2*b[i]+p[i]), *add(add(U[i], U[i]), [4*D*x for x in V[i]])] for i in range(n)]
 
 
 def root():
@@ -200,7 +195,7 @@ def geometric(lo, hi):
     if x3 >= 0 and x4 >= 0:
         return 'weights'
     # Bound the ratio (1-x3^2-y3^2)/(1-x4^2-y4^2) in (0,1].
-    low = (1-r3_max)/(1-r4_min)
+    low = (Q(1)-r3_max)/(1-r4_min)
     high = min(1, (1-r3_min)/(1-r4_max)) if r4_max < 1 else 1
     # d and e bound the coefficients of d + ratio*e <= 0 from below.
     # The first row comes from w2 >= w4, the second from w1 >= w4.
@@ -253,28 +248,30 @@ def caps(axis, signs, lo, hi):
             test(i, (2*a/(1+r), orientation*(1-r)/(1+r), 2*b/(1+r)))
 
 
-def support(rows, lo, hi):
+def support(cover, lo, hi):
     """Prove p_i.z_i >= mu_i for the same K throughout a type (iii) box.
 
     Each row depends only on its own direction. After clearing positive
     denominators, check concavity before using the endpoints or corners.
     A three-row K has an implicit zero fourth effect.
     """
+    S, rows = cover
+    margin = MARGIN*S
     x2, x3, y3, x4, y4 = lo
     x2_hi, x3_hi, y3_hi, x4_hi, y4_hi = hi
     m, a, b, c = rows[0]
-    check(c >= m, 'pole')
+    check(c >= m + margin, 'pole')
     m, a, b, c = rows[1]
-    check(c <= m, 'concavity at second vertex')
-    check(min(2*a*r + c*(r*r-1) - m*(1+r*r) for r in (x2, x2_hi)) >= 0, 'second vertex')
+    check(c + margin <= m, 'concavity at second vertex')
+    check(min(2*a*r + c*(r*r-1) - m*(1+r*r) for r in (x2, x2_hi)) >= margin, 'second vertex')
     for row, sign, xs, ys in zip(rows[2:], (1, -1),
                                  ((x3, x3_hi), (x4, x4_hi)),
                                  ((y3, y3_hi), (y4, y4_hi))):
         m, a, b, c = row
         b *= sign
-        check(b + m >= 0, 'disk concavity')
+        check(b + m >= margin, 'disk concavity')
         for i, j in product(xs, ys):
-            check(2*a*i + 2*c*j + b - m >= (m+b)*(i*i+j*j), 'disk corner')
+            check(2*a*i + 2*c*j + b - m >= (m+b)*(i*i+j*j) + margin, 'disk corner')
 
 
 def inspect_types(node):
@@ -303,9 +300,8 @@ def verify(data):
         elif type(tree) is int:
             check(0 <= tree < len(covers), 'cover index')
             used.add(tree)
-            Z = covers[tree]
-            support(Z, lo, hi)
-            counts[len(Z)] += 1
+            support(covers[tree], lo, hi)
+            counts[len(covers[tree][1])] += 1
         else:
             check(type(tree) is list and len(tree) == 3, 'tree')
             k, left, right = tree
@@ -318,7 +314,7 @@ def verify(data):
     visit(data['tree'], *root())
     check(len(used) == len(covers), 'unused covers')
     excluded = tuple(counts[k] for k in ('order', 'disk', 'weights'))
-    labels = Counter(map(len, covers))
+    labels = Counter(len(cover[1]) for cover in covers)
     print('Verified', sum(counts.values()), 'leaves')
     print('Excluded:', sum(excluded), '(order, disk, weights)', excluded)
     print('Caps:', counts['cap'])
@@ -334,7 +330,7 @@ if __name__ == '__main__':
         encoded = path.with_suffix('.gz.b64').read_bytes()
         payload = b64decode(b''.join(encoded.split()), validate=True)
         check(sha256(payload).hexdigest() ==
-              '55cda1b2ba50bd13882c91d6b78d6fb688e23b2a0504c7d86774b5a01a884976',
+              '6ff63b2432c434dc73c4f56a78f250c258c4c4242d212b1d3c571da0e14c373a',
               'distributed certificate checksum')
         verify(json.loads(gzip.decompress(payload)))
     else:

@@ -21,6 +21,8 @@ Verification uses only the Python 3.9+ standard library. The command decodes the
 
 The 4,848 boxes of type (iii) share 2,645 pseudo-POVMs. The verifier checks each decomposition once for all symmetric models, then checks the coverage inequalities separately on every box assigned to it.
 
+Version 1.1.0 records each orthogonal transformation explicitly using an integer quaternion and an optional sign. The verifier reconstructs the Bloch vectors and accounts for rounding errors with rigorous rational bounds. Keep the certificate and verifier from the same release. The [earlier release](https://github.com/yujie4phy/werner-locality-certificate/releases/tag/v1.0.0) uses a Gram-matrix certificate.
+
 ## Match the code to Appendix D
 
 The first direction is fixed at the north pole. The second uses `x2`, the third uses `x3, y3`, and the fourth uses `x4, y4`. The bisection tree stores the coordinates in that order, $(x_2,x_3,y_3,x_4,y_4)$.

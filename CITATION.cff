@@ -5,16 +5,17 @@ type: software
 authors:
   - family-names: Zhang
     given-names: Yujie
-version: "1.0.0"
+version: "1.1.0"
 date-released: 2026-12-23
 license: MIT
 repository-code: "https://github.com/yujie4phy/werner-locality-certificate"
-url: "https://github.com/yujie4phy/werner-locality-certificate/releases/tag/v1.0.0"
+url: "https://github.com/yujie4phy/werner-locality-certificate/releases/tag/v1.1.0"
 abstract: >-
   This software verifies the computer-assisted proof of Lemma 4 in Appendix D
   of Exact Locality Bound for Two-Qubit Werner States. The verifier checks
   all 10,455 boxes and 2,645 pseudo-POVM decompositions in exact arithmetic
-  using the Python standard library. An optional generator reconstructs the
+  using the Python standard library. The certificate records rational
+  orthogonal transformations explicitly. An optional generator reconstructs the
   cap axes and decompositions from the supplied partition and grouping.
 keywords:
   - Werner states

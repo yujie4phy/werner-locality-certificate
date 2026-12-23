@@ -12,7 +12,6 @@ from functools import lru_cache
 import gzip
 from itertools import combinations, permutations, product
 import json
-from math import sqrt, cos, pi
 import os
 from pathlib import Path
 import time
@@ -28,50 +27,30 @@ try:
 except ImportError:
     from scipy.optimize._highspy._core import _Highs as Highs, HighsModelStatus
 
-
-def atom(k):
-    """Return reference Bloch vectors and scalar weight bounds for one frame."""
-    # Codes have exactly the meaning and ordering in verify.py.
-    if k in (6, 112):
-        # Two-edge cycles with angles 5 pi/6 and 11 pi/12.
-        divisor = 6 if k == 6 else 12
-        edge = np.array([[1.0, 0, 0], [-1.0, 0, 0]])
-        return edge * (cos(pi / (2 * divisor)) / 2), np.ones(2) * ((divisor - 1) / (2 * divisor))
-    if k == 7:
-        return (np.array([[1.0, 0, 0], [-0.5, 1 + sqrt(0.75), 0], [-0.5, -1 - sqrt(0.75), 0]]) / 4, np.array([1 / 3, 5 / 12, 5 / 12]))
-    if k == 5:
-        return (np.array([[2.0, 2.0, 0], [-3, sqrt(3), 0], [1, -2 - sqrt(3), 0]]) / 8, np.array([1 / 4, 1 / 3, 5 / 12]))
-
-    # Code 1 is the orthonormal four-cycle. Codes 2, 3, 4 are three-output
-    # constructions. Codes 6 and 112 are two-edge cycles.
-    if k == 1:
-        return (np.array([[1, 1, 0], [1, -1, 0], [-1, 0, 1], [-1, 0, -1]]) / 4, np.ones(4) / 4)
-    if k == 2:
-        c, g, a, b = (sqrt(3) / 2, 1.5, 1 / 3, 1 / 3)
-    elif k == 3:
-        c, g, a, b = (sqrt(0.5), 1 + sqrt(0.5), 1 / 4, 3 / 8)
-    elif k == 4:
-        c, g, a, b = (1, 1, 0.5, 0.25)
-    else:
-        raise ValueError('Unknown shape code')
-    return (np.array([[2 * c, 0, 0], [-c, g, 0], [-c, -g, 0]]) / 4, np.array([a, b, b]))
+# Reference Bloch vectors and weight bounds of the seven frames of Table III.
+FRAMES = {f: (np.array([[x/(4*verify.D) for x in z] for z in Z]), np.array(bounds)/24)
+          for f, (Z, bounds) in verify.frames.items()}
 
 
-def gen(n, kinds):
-    """Enumerate placements, omitting permutations equivalent by rotation or reflection."""
-    for k in kinds:
-        Z, b = atom(k)
-        for p in permutations(range(n), len(b)):
-            if k == 1 and (p[0] != 0 or p[2] > p[3]):
-                continue
-            if k in (6, 112) and p[0] > p[1]:
-                continue
-            if k in (2, 3, 4, 7) and (p[1] > p[2] or (k == 2 and p[0] > p[1])):
-                continue
-            t = np.zeros((n, 4))
-            t[list(p), 1:] = Z
-            t[list(p), 0] = b
-            yield ((k, p), t)
+def placements(n):
+    """Enumerate frames and assignments of their outcomes to n labels.
+
+    Assignments equivalent by a rotation or reflection are omitted. The first
+    entries, one for each pair of labels, are PVMs: frame 7 with its outcomes
+    assigned in pairs.
+    """
+    pairs = list(combinations(range(n), 2))
+    out = [(7, (i, i, j, j)) for i, j in pairs]
+    out += [(f, p) for f in (1, 2) for p in pairs]
+    for i, j, k in permutations(range(n), 3):
+        out.append((5, (i, j, k)))
+        if j < k:
+            out += [(7, (i, i, j, k)), (4, (i, j, k)), (6, (i, j, k))]
+        if i < j < k:
+            out.append((3, (i, j, k)))
+    if n == 4:
+        out += [(7, p) for p in ((0, 1, 2, 3), (0, 2, 1, 3), (0, 3, 1, 2))]
+    return out
 
 
 class LP:
@@ -84,16 +63,15 @@ class LP:
     test the projections of 2B + P at the corners of every grouped box.
     """
 
-    def __init__(self, n, kinds):
+    def __init__(self, n):
         self.n = n
-        self.desc, ats = zip(*gen(n, kinds))
-        self.a = np.array(ats)
-        self.edges = list(combinations(range(n), 2))
-        self.e = np.zeros((len(self.edges), n, 4))
-        for i, (j, k) in enumerate(self.edges):
-            self.e[i, j, :2] = 0.5
-            self.e[i, k, :2] = [0.5, -0.5]
-        self.o = np.concatenate([self.e, self.a])
+        self.placements = placements(n)
+        self.o = np.zeros((len(self.placements), n, 4))
+        for t, (f, labels) in zip(self.o, self.placements):
+            for i, z, w in zip(labels, *FRAMES[f]):
+                t[i] += [w, *z]
+        self.pairs = list(combinations(range(n), 2))
+        self.e = self.o[:len(self.pairs)]  # PVMs, also used for P and P'
         self.dirs = self.o[:, :, 1:]
         self.det = np.eye(4 * n)[::4].reshape(n, n, 4)
 
@@ -138,7 +116,7 @@ class LP:
         for t in (-1, 0, 1, 2):
             add(t, self.det, [(t, -1-i, None) for i in range(n)])
 
-        # Seed each template by alignment with the mean corner directions.
+        # Seed each placement by alignment with the mean corner directions.
         center = corners.mean(axis=1)
         a, _, b = np.linalg.svd(self.dirs.transpose(0, 2, 1) @ center)
         V = a @ b
@@ -230,70 +208,60 @@ def points(lo, hi):
     ])
 
 
-def pack(model, sol, score):
-    """Group rotations, mix in uniform output and round to the integer format.
+def quaternion(R):
+    """Return the unit quaternion (a, b, c, d) of a rotation matrix."""
+    (r, s, t), (u, v, w), (x, y, z) = R
+    # This matrix equals 4qq^T - 1 for the unit quaternion q.
+    K = np.array([[r+v+z, y-w, t-x, u-s],
+                  [y-w, r-v-z, s+u, t+x],
+                  [t-x, s+u, v-r-z, w+y],
+                  [u-s, t+x, w+y, z-r-v]])
+    return np.linalg.eigh(K)[1][:, -1]
 
-    We keep only the free midpoint edges. The checker reconstructs all
-    other edges by exact balance, then rechecks every norm and weight.
+
+def pack(model, sol, score, digits):
+    """Round a solution to integers and rational rotations.
+
+    We mix in some uniform output, so that the rounded solution still
+    satisfies all inequalities. We keep only the free pair vectors of P'.
+    The verifier reconstructs the others and rechecks everything exactly.
     """
     n = model.n
-    nt = len(model.edges)
-    blocks = {}
+    S = 10**digits
+    rate = 1 - score/2
     b = np.zeros(n)
     p = np.zeros(n)
-    edges = np.zeros((2, nt, 3))
+    E, F = np.zeros((2, len(model.pairs), 3))
+    blocks = []
     for a, (t, i, M) in sol:
         if i < 0:
+            # Unused weight of B (t = -1), or a deterministic output.
             if t < 1:
                 b[-1 - i] += a
             elif t == 1:
                 p[-1 - i] += a
-            continue
-        if t < 2:
-            (b if t == 0 else p)[:] += a * model.o[i, :, 0]
-        if t > 0:
-            edges[t - 1, i] += 0.5 * a * M[0]
+        elif t == 0:
+            b += a * model.o[i, :, 0]
+            f, labels = model.placements[i]
+            # The rows of M are the rotated coordinate axes.
+            sign = 1 if np.linalg.det(M) > 0 else -1
+            q = np.rint(quaternion(sign * M.T) * S).astype('int64').tolist()
+            blocks.append([f, list(labels), int(a*rate*S), q + [-1]*(sign < 0)])
         else:
-            if i not in blocks:
-                blocks[i] = [0.0, np.zeros((3, 3))]
-            blocks[i][0] += a
-            blocks[i][1] += a * M
-    atoms = []
-    scale = 10 ** 13
+            if t == 1:
+                p += a * model.o[i, :, 0]
+            (E if t == 1 else F)[i] += 0.5 * a * M[0]
 
-    # B and P use units of 1/(4*scale). Midpoint edges use 1/(8*scale).
-    # The integer q in a frame block gives probability q/scale = 4q/S.
-    # Reserve slack for integer rounding and the rational Gram bounds.
-    rate = 1 - min(0.1 * score, 2e-05)
-
-    def mat(X):
-        return np.rint(X * scale * rate).astype('int64').tolist()
-    for i, (a, M) in sorted(blocks.items()):
-        if i < nt:
-            k, labels = (0, model.edges[i])
-        else:
-            k, labels = model.desc[i - nt]
-        q = int(np.ceil(a * (rate + 1e-11) * scale)) + 8
-        if k == 1:
-            V = M
-        elif k == 5:
-            V = 4 * atom(k)[0][:2] @ M
-        elif k in (2, 3, 4, 7):
-            z, _ = atom(k)
-            V = np.array([M[0] * 2 * z[0, 0], M[1] * 4 * z[1, 1]])
-        elif k == 0:
-            V = M[:1]
-        else:
-            V = M[:1] * 2 * atom(k)[0][0, 0]
-        atoms.append([k, list(labels), q, mat(V)])
-
-    def masses(x):
-        w = np.rint((x * rate + (1 - rate) / n) * 4 * scale).astype('int64').tolist()
-        w[-1] += 4 * scale - sum(w)
+    def weights(x):
+        w = np.rint((x*rate + (1-rate)/n) * S).astype('int64').tolist()
+        w[-1] += S - sum(w)
         return w
-    E = mat(4 * edges[0])
-    F = mat(8 * edges[1][[j != n - 1 for i, j in model.edges]])
-    return [masses(b), masses(p), atoms, E, F]
+
+    def vectors(X):
+        return np.rint(X * rate * S).astype('int64').tolist()
+    free = [j < n-1 for i, j in model.pairs]
+    return [weights(b), weights(p), [x for x in blocks if x[2]], vectors(E), vectors(2*F[free])]
+
 
 PARTITION = Path(__file__).with_name('partition.json')
 DEFAULT_OUTPUT = Path(__file__).with_name('generated.json.gz')
@@ -301,7 +269,7 @@ DEFAULT_OUTPUT = Path(__file__).with_name('generated.json.gz')
 
 @lru_cache(None)
 def model(n):
-    return LP(n, (1, 2, 3, 4, 6, 7, 112, 5))
+    return LP(n)
 
 
 def reconstruct_tree(tree):
@@ -343,15 +311,17 @@ def solve_group(job):
             score, sol, _ = lp.solve(corners[:n], eps=eps, maxiter=rounds, strategy=strategy)
             if sol is None:
                 continue
-            item = pack(lp, sol, score)
-            try:
-                z = verify.rows(item)
-                for box in boxes:
-                    verify.support(z, *box)
-            except ValueError as error:
-                failure = str(error)
-                continue
-            return index, item, None
+            # Use the fewest digits for which the rounded solution is valid.
+            for digits in range(3, 16):
+                item = pack(lp, sol, score, digits)
+                try:
+                    cover = verify.rows(item)
+                    for box in boxes:
+                        verify.support(cover, *box)
+                except ValueError as error:
+                    failure = str(error)
+                    continue
+                return index, item, None
     return index, None, failure
 
 
