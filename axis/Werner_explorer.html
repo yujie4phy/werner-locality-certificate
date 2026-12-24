@@ -101,6 +101,25 @@ header a{font-size:14px}
 @media(max-width:870px){.grid,.article,#reading .unit{grid-template-columns:minmax(0,1fr);gap:14px}#details{padding:15px 0 0;border-top:1px solid var(--line);border-left:0}.plot{max-height:405px}#plottop,#hatchstatus,.shortcuts{max-width:520px;margin-left:auto;margin-right:auto}#controls{grid-template-columns:1fr;gap:6px;margin:10px 0;padding-bottom:10px}.value{padding:5px 10px}.value input[type=text]{max-width:128px}.controls{justify-content:space-between}#movement{order:3;justify-content:center;width:100%}#reading .unit{gap:3px}header{gap:7px}#intro{margin-top:7px}#info .bounds{font-size:13px}#help{font-size:14px}}
 @media(max-width:540px){main{margin-top:14px}.panel{padding:13px;margin:12px 0}#intro{font-size:14px}.controlTitle,.nomobile{display:none}#layoutTools{gap:5px}#layoutTools button{font-size:13px;padding:6px}#plane{font-size:16px;padding:5px 6px}#movement{font-size:13px;gap:5px}#prev,#next{padding:6px 8px;min-height:34px;font-size:13px}#layout{font-size:14px;width:59px;padding:6px 3px}#plottop button{padding:5px 6px}#total{font-size:14px}#presets{font-size:13px;max-width:100%}.value input[type=text]{font-size:14px;width:116px}.shortcuts button{font-size:12px;padding:5px}#pick{font-size:13px}#info th,#info td{font-size:13px;line-height:1.35;padding:6px 4px}#info summary{font-size:14px}#sourceTitle h2{font-size:20px}#figure{width:100%;min-width:0}#jump{font-size:14px}.label{font-size:10px}h1{line-height:1.12}#jumprow{gap:12px}#reading .unit{padding:16px 0}#listing{font-size:12px}.navlabel{display:none}#nav{gap:4px}#nav button{padding:5px 7px}}
 @media print{.controls,#controls,#jump,#jumprow,header a,#nav,.shortcuts,#listing{display:none}#reading .unit{display:block;break-inside:auto}#reading pre{max-height:none;white-space:pre-wrap}#guide{break-inside:auto}.panel{overflow:visible}.plot{max-height:310px}#reading details:not([open]){display:none}}
+#info .explainK h3{margin:15px 0 4px;font-size:17px;letter-spacing:-.015em}
+#info .explainK p{line-height:1.42;margin:5px 0 8px}
+#info .explainK .kformula{font:17px/1.3 Georgia,"Times New Roman",serif;color:#1e425a;margin:5px 0 7px}
+#info .explainK sub{font-size:.8em;line-height:.8}
+#info .explainK table{font-variant-numeric:tabular-nums}
+#info .explainK td,#info .explainK th{padding:5px 6px;font-size:13px;line-height:1.28}
+#info .effects td,#info .checks td{white-space:nowrap}
+#info .explainK tr td:first-child{font-weight:600}
+#info .explainK thead{background:#eaf2f5}
+#info .checks thead{background:#e8f4f0}
+#info .checks th:last-child,#info .checks td:last-child{color:#065e52}
+#info .explainK .kexample{font-size:14px;background:#f0f7f6;border-left:3px solid #18766b;padding:8px 10px;margin:9px 0}
+#info .explainK details{margin:9px 0}
+#info .explainK .clip{overflow-x:auto}
+#info .explainK .clip:focus-visible{outline:2px solid #19706a}
+@media(max-width:590px){#info .explainK .effects table,#info .explainK .effects tbody{display:block}#info .explainK .effects thead{display:none}#info .explainK .effects tr{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;border-bottom:1px solid #ccdce1;padding:5px 0}#info .explainK .effects td{display:flex;align-items:center;justify-content:space-between;gap:2px;padding:3px 0;border:0;font-size:12px}#info .explainK .effects td:first-child{grid-column:span 2;color:#1f586d;background:#f1f6f8;padding-left:4px}#info .explainK .effects td:not(:first-child):before{font-weight:600;color:#52697a}#info .effects td:nth-child(2):before{content:'μᵢ'}#info .effects td:nth-child(3):before{content:'zᵢX'}#info .effects td:nth-child(4):before{content:'zᵢY'}#info .effects td:nth-child(5):before{content:'zᵢZ'}#info .checks td,#info .checks th{white-space:normal;padding:6px 3px;font-size:12px;overflow-wrap:normal}#info .checks td:last-child{white-space:nowrap}#info .checks th{font-size:11px}#info .explainK h3{font-size:16px}}
+@media(min-width:871px) and (max-width:1050px){#info .explainK .effects td,#info .explainK .effects th{font-size:11px;padding:6px 2px}}
+
+@media(min-width:871px) and (max-width:935px){#details{padding-left:9px}.grid{grid-template-columns:minmax(315px,40%) minmax(0,1fr)}}
 </style></head>
 <body><main>
 <header>
@@ -511,14 +530,34 @@ function bindUI(){
 
 function displayInfo(e){
  $('kind').innerHTML='<span class="pill '+e.kind+'">Type ('+e.kind+')</span>';
- let s='<h2 style="margin-top:14px">'+signature(e)+'</h2><div class="bounds">'+e.bounds.map((b,j)=>'<span><b>'+units[j]+'</b> ∈ ['+b.join(', ')+']</span>').join('')+'</div>';
+ let s='<h2 style="margin-top:14px">'+(e.kind==='iii'?'Leaf '+e.id:signature(e))+'</h2><div class="bounds">'+e.bounds.map((b,j)=>'<span><b>'+units[j]+'</b> ∈ ['+b.join(', ')+']</span>').join('')+'</div>';
  if(e.kind==='iii'){
-  s+='<p>This K serves <strong>'+e.uses+' '+(e.uses===1?'box':'boxes')+'</strong> in the full tree. Its decomposition has '+e.blocks+' frame blocks, '+e.E+' pair vectors for P and '+e.F+' free pair vectors for P′.</p>';
-  if(e.uses>1)s+=more('All '+e.uses+' boxes using this K','<div id="minis">'+byCover[e.index].map(id=>'<button data-pick="'+id+'" aria-pressed="'+(id===active)+'">Leaf '+id+'</button>').join('')+'</div>');
-  s+=table(['Row','Quadratic coeff.','Tests','Min. cleared margin'],e.cleared.map((v,i)=>[i+1,i?fmt(e.coefficients[i]):'constant',v.length,fmt(Math.min(...v))]));
-  s+='<p class="dim">The quadratic coefficients must be nonpositive. The last column gives the minimum of each polynomial after multiplication by its positive denominator. Values are divided by 12DS. The verifier reserves 1000S in integer units.'+(e.rows.length===3?' Row 4 is zero and its inequality is automatic.':'')+'</p>';
-  s+=more('Bloch rows and individual margins',table(['Row','μ','zX','zY','zZ'],e.rows.map((v,i)=>[i+1,...v.map(fmt)]))+'<p>Cleared margins in the order tested</p>'+e.cleared.map((v,i)=>'<div class="mono">'+(i+1)+' &nbsp; '+v.map(fmt).join(' · ')+'</div>').join(''));
-  s+=more('Stored decomposition · S = '+e.S,'<p class="dim">In order, b, p, blocks, E and F. Each block lists the frame, zero-based labels, integer weight and quaternion.</p><pre>'+e.raw.map((v,i)=>['b','p','blocks','E','F'][i]+' = '+JSON.stringify(v).replaceAll('],[','],\n  [')).join('\n')+'</pre>');
+  const subs=['₁','₂','₃','₄'];
+  const small=x=>x===0?'0':Math.abs(x)<1e-4 ? x.toExponential(5).split('e').map((p,i)=>i?'<sup>'+Number(p).toString().replace('-','−')+'</sup>':p.replace('-','−')+' × 10').join(''):fmt(x);
+  const fixed=x=>x===0?'0':x.toFixed(10).replace('-','−');
+  const expanded=e.rows.length===3?[...e.rows,[0,0,0,0]]:e.rows;
+  const terms=['fixed pole','2 endpoints','4 corners','4 corners'];
+  const checks=e.cleared.map((vals,i)=>['K'+subs[i],i?fmt(e.coefficients[i]):'constant',terms[i],small(Math.min(...vals))]);
+  if(e.rows.length===3)checks.push(['K₄','zero effect','automatic','0']);
+  s+='<div class="explainK"><h3>1. Which pseudo-POVM covers this box?</h3><p>The certificate assigns <strong>'+signature(e)+'</strong> to Leaf '+e.id+'. Each row specifies one effect.</p>';
+  s+='<div class="kformula">Kᵢ = μᵢ I + z<sub>iX</sub> σ<sub>X</sub> + z<sub>iY</sub> σ<sub>Y</sub> + z<sub>iZ</sub> σ<sub>Z</sub></div>';
+  s+='<div class="effects">'+table(['Effect','μᵢ','z<sub>iX</sub>','z<sub>iY</sub>','z<sub>iZ</sub>'],expanded.map((row,i)=>['K'+subs[i],...row.map(fixed)]))+'</div>';
+  if(e.uses>1)s+=more('See all '+e.uses+' boxes covered by this K','<div id="minis">'+byCover[e.index].map(id=>'<button data-pick="'+id+'" aria-pressed="'+(id===active)+'">Leaf '+id+'</button>').join('')+'</div>');
+  s+='<h3>2. Why does this K cover all of Leaf '+e.id+'?</h3><p>For each effect, we check p̂ᵢ · zᵢ − μᵢ ≥ 0 throughout the box. The polynomial Fᵢ is the left side multiplied by the positive denominator of p̂ᵢ. This preserves its sign.</p>';
+  s+='<p>A nonpositive quadratic coefficient makes Fᵢ concave. Its minimum therefore occurs at an endpoint or a corner.</p>';
+  s+='<div class="checks">'+table(['Effect','Quadratic coefficient<br>≤ 0','Points checked','Minimum Fᵢ<br>≥ 0'],checks)+'</div>';
+  s+='<p class="kexample"><b>Example for K₂</b> &nbsp; Multiplying by 1 + x₂² gives a quadratic with coefficient z<sub>2Z</sub> − μ₂ ≈ '+fixed(e.rows[1][3])+' − '+fixed(e.rows[1][0])+' ≈ '+fmt(e.coefficients[1])+'. The smaller endpoint value is '+small(Math.min(...e.cleared[1]))+' &gt; 0.</p>';
+  if(e.rows.length===3)s+='<p class="dim">K₄ = 0, so its inequality holds with equality everywhere.</p>';
+  const forms=[
+   'F₁ = z<sub>1Z</sub> − μ₁',
+   'F₂ = 2z<sub>2X</sub>x₂ − z<sub>2Z</sub> − μ₂ + (z<sub>2Z</sub> − μ₂)x₂²',
+   'F₃ = 2z<sub>3X</sub>x₃ + 2z<sub>3Z</sub>y₃ + z<sub>3Y</sub> − μ₃ − (μ₃ + z<sub>3Y</sub>)(x₃² + y₃²)',
+   e.rows.length===3?'F₄ = 0':'F₄ = 2z<sub>4X</sub>x₄ + 2z<sub>4Z</sub>y₄ − z<sub>4Y</sub> − μ₄ + (z<sub>4Y</sub> − μ₄)(x₄² + y₄²)'
+  ];
+  const labels=[['north pole'],e.bounds[0].map(u=>'x₂ = '+u),...[1,3].map(k=>e.bounds[k].flatMap(x=>e.bounds[k+1].map(y=>'('+units[k]+', '+units[k+1]+') = ('+x+', '+y+')')))];
+  s+=more('How the coefficients and minima are calculated',forms.map((f,i)=>'<p class="kformula">'+f+'</p>'+(i>=e.rows.length?'':table(['Test point','F'+subs[i]],e.cleared[i].map((v,j)=>[labels[i][j],small(v)])))).join('')+'<p class="dim">The tables show rounded values. The verifier computes the tests before display rounding, in units of 1/(12DS), with a reserve of 1000S in integer units.</p>');
+  s+=more('How this K is constructed from B and P','<p>K = (2B + P)/3. The verifier checks B, P and the midpoint P′ = (B + P)/2. The common weight scale is S = '+e.S+'.</p><p class="dim">The decomposition uses '+e.blocks+' frame blocks, '+e.E+' pair vectors for P and '+e.F+' free pair '+(e.F===1?'vector':'vectors')+' for P′. Each block lists the frame, zero-based labels, integer weight and quaternion.</p><pre>'+e.raw.map((v,i)=>['b','p','blocks','E','F'][i]+' = '+JSON.stringify(v).replaceAll('],[','],\n  [')).join('\n')+'</pre>');
+  s+='</div>';
   s+='<div class="links">'+link('verify',251,274,'Coverage · 251–274')+link('verify',95,149,'Membership · 95–149')+link('generate',301,325,'Search · 301–325')+'</div>';
  }else if(e.kind==='ii'){
   s+='<p>The stored integer axis is normalized as ĝ = h / ‖h‖. The four signs are fixed throughout this box.</p><div class="formula">h = ('+e.h.join(', ')+')<br>ε = ('+e.signs.join(', ')+')</div>';
