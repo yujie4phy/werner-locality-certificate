@@ -1,6 +1,6 @@
 # Exact Locality Bound for Two-Qubit Werner States
 
-This repository contains the computer-assisted proof of Lemma 4 in Appendix D. The [verifier](axis/verify.py) checks all 10,455 boxes in the five-parameter description of the four directions.
+This repository contains the computer-assisted proof of Lemma 4 in Appendix D. The [verifier](axis/verify.py) checks all 10,455 boxes in the five-parameter description of the witness
 
 ## Verify the certificate
 
