@@ -1,6 +1,12 @@
 # Exact Locality Bound for Two-Qubit Werner States
 
-This repository contains the computer-assisted proof of Lemma 4 in Appendix D. The [verifier](axis/verify.py) checks all 10,455 boxes in the five-parameter description of the witness
+This repository contains the computer-assisted proof of Lemma 4 in Appendix D. The [verifier](axis/verify.py) checks all 10,455 boxes in the five-parameter description of the witness.
+
+## Explore the certificate
+
+Open [Werner_explorer.html](axis/Werner_explorer.html) on GitHub, click **Download raw file**, then open the saved HTML file in a recent browser. The explorer works offline and requires no Python installation.
+
+Start with **Paper slice** and select a rectangle to see why the verifier accepts the corresponding five-dimensional box. Switch between all ten coordinate planes or look up any leaf or pseudo-POVM by number. Choose **Read all 8 sections** to follow the proof alongside the Python code. The [Appendix D guide](axis/README.md#interactive-explorer) explains the controls and gives examples.
 
 ## Verify the certificate
 
