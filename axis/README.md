@@ -18,6 +18,8 @@ Stored covers: 2645 (3 and 4 labels) (250, 2395)
 
 By default the verifier reads `proof.json.gz` if present. Otherwise it decodes [proof.json.gz.b64](proof.json.gz.b64) in memory and checks the compressed bytes against SHA-256 `6ff63b2432c434dc73c4f56a78f250c258c4c4242d212b1d3c571da0e14c373a`. The certificate contains both the bisection tree (`tree`) and the decompositions (`covers`). Verification requires neither the generator nor `partition.json`.
 
+See the [interactive explorer](#interactive-explorer) to inspect individual boxes and follow the corresponding verification code.
+
 ## Five parameters and the boxes
 
 The code groups the parameters by vertex. Both `tree` and [partition.json](partition.json) store the coordinates in the order $(x_2,x_3,y_3,x_4,y_4)$. The initial box is $[0,3/4]\times[-1,1]^4$.
@@ -106,3 +108,22 @@ python3 verify.py generated.json.gz
 - For each group of integer leaves, the generator seeks one decomposition satisfying all corner constraints in the group. It tries four active labels, then three if needed. A floating-point linear program adds orientations using singular value decomposition and can retry with dual simplex. Before rounding, the generator mixes in a small probability of uniform output. It rounds the weights and pair vectors to a common integer scale and represents each orthogonal transformation by an integer quaternion and an optional sign. It tries 3 through 15 digits in order and keeps the first candidate that passes the exact checks for the group. It runs the full verifier before writing the certificate. Different solvers can produce different valid decompositions. The three- and four-label counts and the checksum above refer to the distributed file.
 
 The repository supplies the resulting partition and grouping. It omits the exploratory search that selected them. That search used adaptive bisection, merged siblings whose parent could be certified, tested shared solutions on multiple boxes and grouped boxes by a greedy covering procedure. Allowing the axis to vary between boxes added 366 cap boxes to the 197 covered with the pole. The verifier checks the resulting partition directly, independently of how it was found.
+
+## Interactive explorer
+
+[Werner_explorer.html](Werner_explorer.html) contains all 10,455 boxes, the 2,645 stored decompositions and a guide to the [source code used for this snapshot](https://github.com/yujie4phy/werner-locality-certificate/tree/9a16fe498ec9b1dda78c766401f3f2c73290746a/axis). On GitHub, choose **Download raw file** and open the saved file in a recent browser with JavaScript enabled. The data and code excerpts are available offline.
+
+**Paper slice** restores the $(x_3,y_3)$ cross-section at $x_2=0.025$, $x_4=-0.1$ and $y_4=-0.82$. Select a rectangle to inspect the geometric exclusion (gray), the common axis and signed projections (orange), or the pseudo-POVM, concavity coefficients and corner margins (blue). **Focus** enlarges the area around the selected rectangle.
+
+**Plane** selects any two of the five coordinates. Adjust the other three with the sliders or enter decimals or fractions. **Previous** and **Next** step through distinct sets of intersecting boxes. The $(x_3,y_3)$ plane has 5,768 such layouts. The hatched region can vary within a layout. When a fixed coordinate lies on a split, the display follows the upper child so that the two cross-sections do not overlap. The verifier includes the boundary in both children.
+
+**Leaf** numbers start at zero in the order in which `verify.py` visits the leaves, left child first. **Cover** numbers are indices in `covers`. For example, leaves 2014 and 2015 are neighboring blue and orange rectangles in the paper slice. Cover 1567 is shared by 42 boxes.
+
+The displayed decimals are rounded and the hatching is a numerical contour that can miss very thin regions. Run [verify.py](verify.py) for the exact proof. To reproduce the examples from the repository root, use [trace_certificate.py](../trace_certificate.py) for the numerical details or [plot_cross_section.py](plot_cross_section.py) for the static figure.
+
+```sh
+python3 trace_certificate.py --leaf 2014 2015
+python3 trace_certificate.py --cover 1567
+```
+
+The plotting script requires NumPy, Matplotlib and contourpy. Run `python3 axis/plot_cross_section.py --paper` from the repository root to write the PDF and PNG in `axis/`.
