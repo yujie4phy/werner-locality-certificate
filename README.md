@@ -2,6 +2,8 @@
 
 This repository contains the computer-assisted proof of Lemma 4 in Appendix D. The [verifier](axis/verify.py) checks all 10,455 boxes in the five-parameter description of the witness.
 
+**[Download the video overview](https://github.com/yujie4phy/werner-locality-certificate/releases/download/v1.2.0/Werner_states_exact_locality_bound.mp4)** (MP4, 9 min 43 s, 43.8 MB). The video walks through the five steps of the proof that general and projective measurements give the same Bell-locality threshold for two-qubit Werner states. It includes English captions and chapter markers.
+
 ## Explore the certificate
 
 Open [Werner_explorer.html](axis/Werner_explorer.html) on GitHub, click **Download raw file**, then open the saved HTML file in a recent browser. The explorer works offline and requires no Python installation.
